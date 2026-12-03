@@ -3,6 +3,8 @@ using ProductsApi.Caching;
 using ProductsApi.Data;
 using ProductsApi.Data.Entities;
 using ProductsApi.Features.Inventory;
+using ProductsApi.Messaging;
+using ProductsApi.Messaging.Contracts;
 using Stripe;
 using Stripe.Checkout;
 
@@ -19,6 +21,7 @@ public sealed class StripeWebhookProcessor(
     AppDbContext dbContext,
     OrderPaymentLock paymentLock,
     InventoryReservationService inventoryReservations,
+    OutboxWriter outbox,
     IEnumerable<IProductCache> productCaches,
     IStripeCheckoutGateway stripeCheckout,
     TimeProvider timeProvider,
@@ -140,6 +143,13 @@ public sealed class StripeWebhookProcessor(
             changedProductIds = await inventoryReservations.ConsumeAsync(
                 attempt.Order,
                 cancellationToken);
+
+            // Recorded in this transaction so the order turning Paid and the
+            // notification can never be committed one without the other.
+            outbox.Enqueue(
+                OrderCheckoutSucceeded.MessageType,
+                OrderCheckoutSucceeded.DeduplicationKey(attempt.Order.PublicId),
+                OrderMessages.CheckoutSucceeded(attempt.Order));
         }
         else if (attempt.AttemptNumber == latestAttemptNumber &&
                  previousAttemptStatus is not

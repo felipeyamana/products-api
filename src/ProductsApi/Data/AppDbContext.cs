@@ -16,6 +16,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<PaymentAttempt> PaymentAttempts => Set<PaymentAttempt>();
     public DbSet<InventoryReservation> InventoryReservations => Set<InventoryReservation>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<Product> Products => Set<Product>();
 
     public DbSet<ProductInventory> ProductInventories => Set<ProductInventory>();
@@ -53,6 +54,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
         ConfigureOrderItem(modelBuilder);
         ConfigurePaymentAttempt(modelBuilder);
         ConfigureInventoryReservation(modelBuilder);
+        ConfigureOutboxMessage(modelBuilder);
         ConfigureCart(modelBuilder);
         ConfigureCartItem(modelBuilder);
     }
@@ -342,6 +344,32 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
             .HasForeignKey(x => x.ProductId)
             .OnDelete(DeleteBehavior.Restrict);
         reservation.HasIndex(x => new { x.ProductId, x.ExpiresAtUtc });
+    }
+
+    private static void ConfigureOutboxMessage(ModelBuilder modelBuilder)
+    {
+        var message = modelBuilder.Entity<OutboxMessage>();
+
+        message.ToTable("OutboxMessages", table =>
+            table.HasCheckConstraint(
+                "CK_OutboxMessages_AttemptCount",
+                "[AttemptCount] >= 0"));
+        message.HasKey(x => x.Id);
+        message.Property(x => x.MessageId).ValueGeneratedNever();
+        message.Property(x => x.Type).HasMaxLength(200).IsRequired();
+        message.Property(x => x.DeduplicationKey).HasMaxLength(200).IsRequired();
+        message.Property(x => x.Payload).IsRequired();
+        message.Property(x => x.TraceParent).HasMaxLength(55).IsUnicode(false);
+        message.Property(x => x.LastError).HasMaxLength(2000);
+
+        message.HasIndex(x => x.MessageId).IsUnique();
+        message.HasIndex(x => x.DeduplicationKey).IsUnique();
+        // Keeps polling for pending messages cheap regardless of how much history is retained.
+        message.HasIndex(x => x.NextAttemptAtUtc)
+            .HasFilter("[ProcessedAtUtc] IS NULL")
+            .HasDatabaseName("IX_OutboxMessages_Pending");
+        message.HasIndex(x => x.ProcessedAtUtc)
+            .HasFilter("[ProcessedAtUtc] IS NOT NULL");
     }
 
     private static void ConfigureOrderItem(ModelBuilder modelBuilder)
