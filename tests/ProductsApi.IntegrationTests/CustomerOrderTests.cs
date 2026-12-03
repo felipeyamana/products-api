@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Hosting;
 using ProductsApi.Features.Inventory;
 using ProductsApi.Features.Orders.CreateCheckoutSession;
 using ProductsApi.Features.Products.Shared;
+using ProductsApi.Messaging.Contracts;
 using ProductsApi.Payments;
 using Stripe.Checkout;
 
@@ -274,6 +275,22 @@ public sealed class CustomerOrderTests(MsSqlContainerFixture fixture) : IAsyncLi
         var consumedInventory = await db.ProductInventories.SingleAsync();
         Assert.Equal(8, consumedInventory.OnHand);
         Assert.Empty(await db.InventoryReservations.ToListAsync());
+
+        // Delivered twice above, but only one notification is recorded, in the same commit.
+        var outboxMessage = await db.OutboxMessages.SingleAsync();
+        Assert.Equal(OrderCheckoutSucceeded.MessageType, outboxMessage.Type);
+        Assert.Equal(
+            OrderCheckoutSucceeded.DeduplicationKey(order.Id),
+            outboxMessage.DeduplicationKey);
+        Assert.Null(outboxMessage.ProcessedAtUtc);
+        var payload = System.Text.Json.JsonSerializer.Deserialize<OrderCheckoutSucceeded>(
+            outboxMessage.Payload,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        Assert.Equal(order.Id, payload.OrderId);
+        Assert.Equal(storedOrder.CustomerEmail, payload.CustomerEmail);
+        Assert.Equal(storedOrder.GrandTotal, payload.GrandTotal);
+        Assert.Equal(storedOrder.PaidAtUtc, payload.PaidAtUtc);
+        Assert.NotEmpty(payload.Items);
     }
 
     [Fact]
@@ -323,6 +340,7 @@ public sealed class CustomerOrderTests(MsSqlContainerFixture fixture) : IAsyncLi
         var storedOrder = await db.Orders.SingleAsync(
             item => item.PublicId == order.Id);
         Assert.Equal(OrderPaymentStatus.Expired, storedOrder.PaymentStatus);
+        Assert.Empty(await db.OutboxMessages.ToListAsync());
     }
 
     [Fact]

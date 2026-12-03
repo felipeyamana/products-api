@@ -8,6 +8,7 @@ using ProductsApi.Data;
 using ProductsApi.Data.Entities;
 using ProductsApi.Features.Cart;
 using ProductsApi.Features.Inventory;
+using ProductsApi.Messaging;
 using ProductsApi.Security;
 using StackExchange.Redis;
 using System.Globalization;
@@ -36,6 +37,7 @@ public static class DependencyInjection
         services.AddProductsRateLimiting(jwtOptions.ApiKey, rateLimitingOptions);
         services.AddProductFeatures();
         services.AddProductCaching(configuration);
+        services.AddMessaging(configuration);
         services.AddScoped<Payments.OrderPaymentLock>();
         services.AddScoped<Payments.IStripeCheckoutGateway, Payments.StripeCheckoutGateway>();
         services.AddScoped<Payments.IStripeWebhookProcessor, Payments.StripeWebhookProcessor>();

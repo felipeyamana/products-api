@@ -68,6 +68,7 @@ public sealed class MsSqlContainerFixture : IAsyncLifetime
         }
 
         await using var dbContext = CreateDbContext();
+        await dbContext.OutboxMessages.ExecuteDeleteAsync();
         await dbContext.PaymentAttempts.ExecuteDeleteAsync();
         await dbContext.InventoryReservations.ExecuteDeleteAsync();
         await dbContext.OrderItems.ExecuteDeleteAsync();

@@ -78,7 +78,7 @@ namespace ProductsApi.Data.Migrations
                 FROM [ProductInventories] AS inventory
                 INNER JOIN
                 (
-                    SELECT [ProductId], SUM([Quantity]) AS [Quantity]
+                    SELECT [ProductId], SUM([Quantity]) AS [Quantity]   
                     FROM [InventoryReservations]
                     GROUP BY [ProductId]
                 ) AS reservations
