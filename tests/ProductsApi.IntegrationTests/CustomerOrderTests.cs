@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using ProductsApi.Controllers;
 using ProductsApi.Data.Entities;
 using ProductsApi.Features.Customers.Shared;
 using ProductsApi.Features.Orders.Shared;
@@ -368,7 +369,8 @@ public sealed class CustomerOrderTests(MsSqlContainerFixture fixture) : IAsyncLi
         (await client.PostAsync($"/api/orders/{order.Id}/checkout", null))
             .EnsureSuccessStatusCode();
 
-        Authenticate(client, Token(data.UserId, "", "ProductReader"));
+        // Product endpoints use the service JWT scheme, not customer e-commerce tokens.
+        Authenticate(client, await CreateServiceTokenAsync(client));
         var reserved = await client.GetFromJsonAsync<ProductDto>(
             $"/api/products/{data.ProductId}");
         Assert.Equal(8, reserved!.AvailableStock);
@@ -680,6 +682,17 @@ public sealed class CustomerOrderTests(MsSqlContainerFixture fixture) : IAsyncLi
     private static void Authenticate(HttpClient client, string token) =>
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", token);
+
+    private static async Task<string> CreateServiceTokenAsync(HttpClient client)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/token");
+        request.Headers.Add("X-API-Key", "account-test-api-key");
+        request.Content = JsonContent.Create(new TokenRequest("order-tests", []));
+
+        var response = await client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<TokenResponse>())!.AccessToken;
+    }
 
     private sealed record TestData(
         Guid UserId,
